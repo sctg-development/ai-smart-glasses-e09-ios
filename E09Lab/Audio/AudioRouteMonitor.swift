@@ -72,7 +72,14 @@ final class AudioRouteMonitor {
     /// A session that also records, with Bluetooth hands-free allowed: the configuration under which iOS may switch
     /// the glasses from A2DP to HFP. Used to *observe* that switch, not for any real recording.
     func configurePlayAndRecordWithBluetooth() {
-        configure(.playAndRecord, options: [.allowBluetoothHFP, .allowBluetoothA2DP], label: "playAndRecord + allowBluetoothHFP/A2DP")
+        // `.allowBluetoothHFP` only exists in the iOS 26 SDK (Xcode 26); older SDKs call the same option
+        // `.allowBluetooth`. The two have the same raw value, so the behaviour is identical.
+        #if compiler(>=6.2)
+        let hfp: AVAudioSession.CategoryOptions = .allowBluetoothHFP
+        #else
+        let hfp: AVAudioSession.CategoryOptions = .allowBluetooth
+        #endif
+        configure(.playAndRecord, options: [hfp, .allowBluetoothA2DP], label: "playAndRecord + allowBluetoothHFP/A2DP")
     }
 
     private func configure(_ category: AVAudioSession.Category, options: AVAudioSession.CategoryOptions, label: String) {
