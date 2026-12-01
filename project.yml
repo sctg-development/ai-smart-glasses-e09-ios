@@ -1,0 +1,116 @@
+# XcodeGen specification of the E09 Lab iOS app.
+#
+# The Xcode project is GENERATED from this file (`xcodegen generate`) and is not committed: the YAML is
+# reviewable, merge-friendly and the single source of truth for targets, entitlements and Info.plist keys.
+#
+# Local use:   brew install xcodegen && xcodegen generate && open E09Lab.xcodeproj
+# CI use:      see .github/workflows/ios.yml (it regenerates the project, builds, signs and exports the IPA).
+#
+# Signing: the committed settings use *automatic* signing with the team below so that a developer can press
+# Run in Xcode. CI overrides them on the xcodebuild command line with manual signing (certificate + ad-hoc
+# provisioning profile); see docs/SIGNING_AND_RELEASES.md.
+
+name: E09Lab
+
+options:
+  bundleIdPrefix: org.eu.sctg-development
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    # Swift 5 language mode: the app talks to CoreBluetooth and NetworkExtension delegates that are not yet
+    # annotated for strict concurrency, and this is research code, not a library.
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    DEVELOPMENT_TEAM: 6G4W4D2F29
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+packages:
+  E09Core:
+    path: Packages/E09Core
+
+targets:
+  E09Lab:
+    type: application
+    platform: iOS
+    sources:
+      - path: E09Lab
+        excludes:
+          - Info.plist
+    dependencies:
+      - package: E09Core
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.eu.sctg-development.e09lab
+        PRODUCT_NAME: E09Lab
+        TARGETED_DEVICE_FAMILY: "1,2"        # iPhone and iPad (both test devices are registered)
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: E09Lab/E09Lab.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: E09Lab/Info.plist
+        ENABLE_PREVIEWS: YES
+        # Embed the commit so that a report can say exactly which build produced it (set by CI; "dev" locally).
+        E09_BUILD_COMMIT: dev
+      configs:
+        # The Release configuration is the one archived for ad-hoc distribution. It uses MANUAL signing with the
+        # profile that Scripts/asc_ios_profile.py creates. The settings are scoped to this target (not passed on the
+        # xcodebuild command line) because a global PROVISIONING_PROFILE_SPECIFIER would also be applied to the Swift
+        # package targets, which do not support provisioning profiles and make the build fail.
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution"
+          PROVISIONING_PROFILE_SPECIFIER: "E09Lab AdHoc"
+    info:
+      path: E09Lab/Info.plist
+      properties:
+        CFBundleDisplayName: E09 Lab
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # --- Privacy usage descriptions (iOS refuses the permission prompt without them) ---------------
+        NSBluetoothAlwaysUsageDescription: >-
+          E09 Lab connects to your EYEVUE E09 glasses over Bluetooth Low Energy to run protocol experiments
+          (battery, microphone stream, photos, button events).
+        NSLocalNetworkUsageDescription: >-
+          E09 Lab talks to the glasses' temporary Wi-Fi access point (http://192.168.169.1/) to list and
+          download the photos stored on them.
+        NSLocationWhenInUseUsageDescription: >-
+          iOS only lets an app read the name of the Wi-Fi network it joined if it has Location permission.
+          E09 Lab uses it to confirm that the phone really joined the glasses' access point. Your location
+          is never read or stored.
+        # --- Background behaviour (one of the questions the app exists to answer) -----------------------
+        UIBackgroundModes:
+          - bluetooth-central    # keep receiving the microphone stream and events while in the background
+          - audio                # keep playing the A2DP test tones / assistant replies in the background
+        # --- Files: reports and downloaded photos appear in the Files app under "On My iPhone > E09 Lab" ---
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # --- Networking: the glasses' server speaks plain HTTP on a private address --------------------
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        ITSAppUsesNonExemptEncryption: false
+        E09BuildCommit: $(E09_BUILD_COMMIT)
+    entitlements:
+      path: E09Lab/E09Lab.entitlements
+      properties:
+        # Lets the app join the glasses' access point with NEHotspotConfiguration. Requires the
+        # "Hotspot Configuration" capability on the explicit App ID (see docs/SIGNING_AND_RELEASES.md).
+        com.apple.developer.networking.HotspotConfiguration: true
+        # Lets the app read the SSID it is currently connected to (needs Location permission as well).
+        com.apple.developer.networking.wifi-info: true

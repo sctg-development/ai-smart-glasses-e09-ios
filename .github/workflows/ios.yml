@@ -1,0 +1,86 @@
+# CI for the E09 Lab research app.
+#
+# Jobs
+#   core-tests  Runs the unit tests of the E09Core Swift package (protocol, photo repair, AI layer...). Always runs.
+#   ipa         Builds the SIGNED ad-hoc IPA (Scripts/ios_build_ipa.sh). Needs the signing secrets, so it is skipped
+#               for pull requests from forks. The IPA is uploaded as a workflow artifact and, for a published
+#               release, attached to that release.
+#
+# Triggers: push to main, pull requests, manual run (workflow_dispatch), and publication of a GitHub release.
+#
+# Required secrets (repository or organisation level; see docs/SIGNING_AND_RELEASES.md):
+#   IOS_DIST_P12_BASE64, IOS_DIST_P12_PASSWORD     Apple Distribution certificate (.p12)
+#   APPLE_API_KEY_ID, APPLE_API_ISSUER_ID, APPLE_API_KEY_P8   App Store Connect API key
+name: iOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write        # needed to attach the IPA to a release
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-tests:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run E09Core unit tests
+        working-directory: Packages/E09Core
+        run: swift test
+
+  ipa:
+    needs: core-tests
+    runs-on: macos-15
+    # Secrets are not exposed to pull requests from forks, so the signed build cannot run for them.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Compute version
+        id: version
+        run: |
+          # A release tag such as "0.1.0" or "v0.1.0" becomes the marketing version; other runs use 0.1.0.
+          if [[ "${{ github.event_name }}" == "release" ]]; then
+            echo "app=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=0.1.0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build, sign and verify the ad-hoc IPA
+        env:
+          IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APP_VERSION: ${{ steps.version.outputs.app }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          BUILD_COMMIT: ${{ github.sha }}
+        run: Scripts/ios_build_ipa.sh
+
+      - name: Name the IPA
+        run: cp build/E09Lab.ipa "build/E09Lab-${{ steps.version.outputs.app }}.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: E09Lab-ipa
+          path: build/E09Lab-${{ steps.version.outputs.app }}.ipa
+          retention-days: 30
+
+      - name: Attach the IPA to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" "build/E09Lab-${{ steps.version.outputs.app }}.ipa" --clobber
