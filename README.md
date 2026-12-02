@@ -31,8 +31,12 @@ files on the glasses. Experiments that take photos store them on the glasses (li
 
 ## Install a release build
 
-1. Download `E09Lab-<version>.ipa` from the [Releases](../../releases) page (or the workflow artifact).
-2. Install it on a **registered** device (see [`docs/SIGNING_AND_RELEASES.md`](docs/SIGNING_AND_RELEASES.md)):
+1. Download `E09Lab-<version>.ipa.age` from the [Releases](../../releases) page (or the workflow artifact). The IPA is
+   encrypted with [age](https://age-encryption.org) because it embeds the UDIDs of the test devices. Decrypt it with
+   the private key matching one of the public keys in `recipients.txt`:
+   `age --decrypt -i ~/.age/key.txt -o E09Lab.ipa E09Lab-<version>.ipa.age`
+   To be added as a recipient, send your age public key to the maintainer: the next build will be encrypted for you.
+2. Install the decrypted `E09Lab.ipa` on a **registered** device (see [`docs/SIGNING_AND_RELEASES.md`](docs/SIGNING_AND_RELEASES.md)):
    * Finder (Mac): select the iPhone, drag the `.ipa` onto it; or
    * `xcrun devicectl device install app --device <device-id> E09Lab-<version>.ipa`.
 3. Open the app, allow Bluetooth, Local Network and Location when asked, then connect the glasses from the

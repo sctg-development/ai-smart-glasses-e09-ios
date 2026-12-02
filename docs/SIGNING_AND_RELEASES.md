@@ -1,10 +1,16 @@
 # Signing, IPA and releases
 
-## Why ad-hoc, and why the repository is private
+## Why ad-hoc, and why the IPA is encrypted
 The app uses the Hotspot Configuration capability and is meant for a handful of known testers, not the App Store. An
 **ad-hoc** IPA is signed with an *Apple Distribution* certificate and a provisioning profile that lists the allowed
-device UDIDs. The profile (embedded in the IPA) contains those UDIDs, which is why the repository and its releases are
-private.
+device UDIDs. The repository is public, but the IPA embeds that profile (hence the UDIDs), so CI publishes it only
+encrypted with [age](https://age-encryption.org) for the public keys in `recipients.txt`. Nothing secret is in the
+repository: signing material lives in CI secrets only.
+
+## Recipients
+`recipients.txt` holds one age public key per line. To add a tester, append their key and publish a new release (older
+files cannot be re-encrypted for new recipients). Decrypt with
+`age --decrypt -i key.txt -o E09Lab.ipa E09Lab-<version>.ipa.age`.
 
 ## Apple developer account objects
 * App ID `org.eu.sctg-development.e09lab` (team `6G4W4D2F29`) with the capabilities *Hotspot Configuration* and
@@ -42,11 +48,11 @@ The same script runs locally if the five variables are exported.
 ## Releasing
 1. Make sure `main` is green in the *iOS* workflow.
 2. Create a GitHub release whose tag is the version (`0.1.0`). Publishing it triggers the workflow, which builds the IPA
-   with that version and uploads `E09Lab-<version>.ipa` to the release.
+   with that version and uploads the age-encrypted `E09Lab-<version>.ipa.age` to the release.
 3. Write exhaustive release notes: features, experiments, install steps, known limits.
 
 ## Installing
-Finder drag-and-drop, Apple Configurator, or `xcrun devicectl device install app --device <id> E09Lab-<version>.ipa`.
+After decryption: Finder drag-and-drop, Apple Configurator, or `xcrun devicectl device install app --device <id> E09Lab.ipa`.
 On iOS 16+ also enable *Developer Mode* (Settings → Privacy & Security) for ad-hoc apps if the system asks.
 
 ## Certificate and profile lifetime

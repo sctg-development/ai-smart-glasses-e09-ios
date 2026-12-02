@@ -3,8 +3,8 @@
 # Jobs
 #   core-tests  Runs the unit tests of the E09Core Swift package (protocol, photo repair, AI layer...). Always runs.
 #   ipa         Builds the SIGNED ad-hoc IPA (Scripts/ios_build_ipa.sh). Needs the signing secrets, so it is skipped
-#               for pull requests from forks. The IPA is uploaded as a workflow artifact and, for a published
-#               release, attached to that release.
+#               for pull requests from forks. The IPA is encrypted with age (recipients.txt), uploaded as a workflow
+#               artifact and, for a published release, attached to that release. It is never published in clear.
 #
 # Triggers: push to main, pull requests, manual run (workflow_dispatch), and publication of a GitHub release.
 #
@@ -70,17 +70,23 @@ jobs:
           BUILD_COMMIT: ${{ github.sha }}
         run: Scripts/ios_build_ipa.sh
 
-      - name: Name the IPA
-        run: cp build/E09Lab.ipa "build/E09Lab-${{ steps.version.outputs.app }}.ipa"
+      - name: Encrypt the IPA for the recipients
+        # The IPA embeds the provisioning profile, i.e. the UDIDs of the test devices. The repository is public, so
+        # only an age-encrypted file is ever uploaded; the plain IPA stays on the runner. Recipients are the PUBLIC
+        # keys listed in recipients.txt (one per line).
+        run: |
+          brew install age
+          age --encrypt -R recipients.txt -o "build/E09Lab-${{ steps.version.outputs.app }}.ipa.age" build/E09Lab.ipa
+          ls -l build/*.age
 
       - uses: actions/upload-artifact@v4
         with:
-          name: E09Lab-ipa
-          path: build/E09Lab-${{ steps.version.outputs.app }}.ipa
+          name: E09Lab-ipa-age
+          path: build/E09Lab-${{ steps.version.outputs.app }}.ipa.age
           retention-days: 30
 
-      - name: Attach the IPA to the release
+      - name: Attach the encrypted IPA to the release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" "build/E09Lab-${{ steps.version.outputs.app }}.ipa" --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" "build/E09Lab-${{ steps.version.outputs.app }}.ipa.age" --clobber
